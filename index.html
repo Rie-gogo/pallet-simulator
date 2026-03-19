@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>パレット積み付けシミュレーター</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', 'Hiragino Sans', 'Yu Gothic', sans-serif; background: #f5f7fa; color: #333; }
+        .header { background: linear-gradient(135deg, #2563eb, #1e40af); color: #fff; padding: 20px 30px; }
+        .header h1 { font-size: 24px; }
+        .container { display: flex; gap: 20px; padding: 20px; max-width: 1400px; margin: 0 auto; }
+        .sidebar { width: 340px; min-width: 300px; flex-shrink: 0; }
+        .main { flex: 1; min-width: 0; }
+        .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); padding: 20px; margin-bottom: 16px; }
+        .card h2 { font-size: 16px; margin-bottom: 14px; color: #1e40af; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #555; }
+        .input-row { display: flex; gap: 8px; align-items: center; }
+        .input-row input[type="range"] { flex: 3; }
+        .input-row input[type="number"] { flex: 1; width: 70px; min-width: 60px; }
+        input[type="number"], input[type="text"], select {
+            border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 10px; font-size: 14px; width: 100%;
+        }
+        input[type="number"]:focus, input[type="text"]:focus, select:focus {
+            outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+        }
+        input[type="range"] { -webkit-appearance: auto; cursor: pointer; }
+        .size-inputs { display: flex; gap: 8px; }
+        .size-inputs .form-group { flex: 1; }
+        .size-inputs .form-group label { white-space: nowrap; font-size: 12px; }
+        .cargo-item { border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; margin-bottom: 10px; background: #fafbfc; }
+        .cargo-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; cursor: pointer; }
+        .cargo-item-header h3 { font-size: 14px; color: #374151; }
+        .cargo-item-body { display: block; }
+        .cargo-item-body.collapsed { display: none; }
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s; }
+        .btn-primary { background: #2563eb; color: #fff; width: 100%; padding: 14px; font-size: 16px; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-sm { padding: 6px 12px; font-size: 12px; }
+        .btn-add { background: #10b981; color: #fff; }
+        .btn-add:hover { background: #059669; }
+        .btn-remove { background: #ef4444; color: #fff; }
+        .btn-remove:hover { background: #dc2626; }
+        .btn-group { display: flex; gap: 8px; margin-bottom: 12px; }
+        .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .result-card { text-align: center; padding: 14px; background: #f0f9ff; border-radius: 8px; border: 1px solid #bae6fd; }
+        .result-card .value { font-size: 28px; font-weight: 700; color: #1e40af; }
+        .result-card .label { font-size: 12px; color: #64748b; margin-top: 4px; }
+        .status { padding: 10px 16px; border-radius: 6px; font-weight: 600; margin-bottom: 16px; }
+        .status-full { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .status-ok { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+        .status-low { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+        .checkbox-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+        .checkbox-row input[type="checkbox"] { width: 16px; height: 16px; }
+        .checkbox-row label { font-size: 13px; margin-bottom: 0; }
+        #plot3d { width: 100%; height: 550px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; text-align: center; }
+        th { background: #f1f5f9; font-weight: 600; color: #475569; }
+        .color-preview { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: middle; border: 1px solid #ccc; }
+        @media (max-width: 768px) {
+            .container { flex-direction: column; }
+            .sidebar { width: 100%; min-width: auto; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>📦 パレット積み付けシミュレーター</h1>
+</div>
+
+<div class="container">
+    <!-- サイドバー -->
+    <div class="sidebar">
+        <!-- パレット設定 -->
+        <div class="card">
+            <h2>パレット設定</h2>
+            <div class="form-group">
+                <label>幅 W（cm）</label>
+                <div class="input-row">
+                    <input type="range" id="pallet_w_slider" min="1" max="200" value="30" oninput="syncSlider('pallet_w')">
+                    <input type="number" id="pallet_w_input" min="1" max="200" value="30" oninput="syncInput('pallet_w')">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>奥行き D（cm）</label>
+                <div class="input-row">
+                    <input type="range" id="pallet_d_slider" min="1" max="200" value="30" oninput="syncSlider('pallet_d')">
+                    <input type="number" id="pallet_d_input" min="1" max="200" value="30" oninput="syncInput('pallet_d')">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>高さ制限 H（cm）</label>
+                <div class="input-row">
+                    <input type="range" id="pallet_h_slider" min="1" max="200" value="30" oninput="syncSlider('pallet_h')">
+                    <input type="number" id="pallet_h_input" min="1" max="200" value="30" oninput="syncInput('pallet_h')">
+                </div>
+            </div>
+        </div>
+
+        <!-- 積荷設定 -->
+        <div class="card">
+            <h2>積荷設定</h2>
+            <div class="btn-group">
+                <button class="btn btn-sm btn-add" onclick="addCargo()">＋ 荷物を追加</button>
+                <button class="btn btn-sm btn-remove" onclick="removeCargo()">－ 荷物を削除</button>
+            </div>
+            <div id="cargo_list"></div>
+        </div>
+    </div>
+
+    <!-- メインエリア -->
+    <div class="main">
+        <div class="card">
+            <button class="btn btn-primary" onclick="runSimulation()">積み付けシミュレーション実行</button>
+        </div>
+
+        <div id="results_area" style="display:none;">
+            <div class="card">
+                <h2>積み付け結果</h2>
+                <div id="results_grid" class="results"></div>
+                <div id="status_bar" class="status"></div>
+            </div>
+
+            <div class="card">
+                <h2>3Dビュー</h2>
+                <div id="plot3d"></div>
+            </div>
+
+            <div class="card">
+                <h2>配置詳細</h2>
+                <div id="detail_table" style="overflow-x:auto;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// === 色の定義 ===
+const COLOR_OPTIONS = [
+    {value: "skyblue", label: "水色"},
+    {value: "salmon", label: "サーモン"},
+    {value: "lightgreen", label: "黄緑"},
+    {value: "gold", label: "ゴールド"},
+    {value: "violet", label: "紫"},
+    {value: "orange", label: "オレンジ"},
+    {value: "cyan", label: "シアン"},
+    {value: "pink", label: "ピンク"},
+    {value: "lime", label: "ライム"},
+    {value: "tomato", label: "トマト"},
+    {value: "khaki", label: "カーキ"},
+    {value: "plum", label: "プラム"},
+    {value: "turquoise", label: "ターコイズ"},
+    {value: "coral", label: "コーラル"},
+    {value: "lightyellow", label: "薄黄"},
+];
+
+const DEFAULT_CARGOS = [
+    {name: "荷物A", w: 5, d: 5, h: 5, colorIdx: 0, noTurn: false, minQty: 0},
+    {name: "荷物B", w: 10, d: 10, h: 10, colorIdx: 1, noTurn: false, minQty: 0},
+    {name: "荷物C", w: 5, d: 5, h: 10, colorIdx: 2, noTurn: false, minQty: 0},
+];
+
+let cargoCount = 0;
+
+// === スライダー・入力の連動 ===
+function syncSlider(prefix) {
+    const slider = document.getElementById(prefix + '_slider');
+    const input = document.getElementById(prefix + '_input');
+    input.value = slider.value;
+}
+
+function syncInput(prefix) {
+    const slider = document.getElementById(prefix + '_slider');
+    const input = document.getElementById(prefix + '_input');
+    slider.value = input.value;
+}
+
+// === 荷物UI ===
+function addCargo(defaults) {
+    const idx = cargoCount;
+    const def = defaults || {
+        name: "荷物" + String.fromCharCode(65 + idx),
+        w: 5, d: 5, h: 5,
+        colorIdx: idx % COLOR_OPTIONS.length,
+        noTurn: false,
+        minQty: 0
+    };
+
+    const container = document.getElementById('cargo_list');
+    const div = document.createElement('div');
+    div.className = 'cargo-item';
+    div.id = 'cargo_' + idx;
+
+    let colorOptions = COLOR_OPTIONS.map((c, i) =>
+        `<option value="${i}" ${i === def.colorIdx ? 'selected' : ''}>${c.label}（${c.value}）</option>`
+    ).join('');
+
+    div.innerHTML = `
+        <div class="cargo-item-header" onclick="toggleCargo(${idx})">
+            <h3>荷物 ${idx + 1}</h3>
+            <span id="toggle_${idx}">▼</span>
+        </div>
+        <div class="cargo-item-body" id="body_${idx}">
+            <div class="form-group">
+                <label>荷物名</label>
+                <input type="text" id="cname_${idx}" value="${def.name}">
+            </div>
+            <div class="size-inputs">
+                <div class="form-group">
+                    <label>幅 w（cm）</label>
+                    <input type="number" id="cw_${idx}" min="1" max="100" value="${def.w}">
+                </div>
+                <div class="form-group">
+                    <label>奥行き d（cm）</label>
+                    <input type="number" id="cd_${idx}" min="1" max="100" value="${def.d}">
+                </div>
+                <div class="form-group">
+                    <label>高さ h（cm）</label>
+                    <input type="number" id="ch_${idx}" min="1" max="100" value="${def.h}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>色</label>
+                <select id="ccolor_${idx}">${colorOptions}</select>
+            </div>
+            <div class="form-group">
+                <label>最低必要個数</label>
+                <input type="number" id="cminqty_${idx}" min="0" max="9999" value="${def.minQty}">
+            </div>
+            <div class="checkbox-row">
+                <input type="checkbox" id="cnoturn_${idx}" ${def.noTurn ? 'checked' : ''}>
+                <label for="cnoturn_${idx}">天地無用（上下回転不可）</label>
+            </div>
+        </div>
+    `;
+    container.appendChild(div);
+    cargoCount++;
+}
+
+function removeCargo() {
+    if (cargoCount <= 1) return;
+    cargoCount--;
+    const el = document.getElementById('cargo_' + cargoCount);
+    if (el) el.remove();
+}
+
+function toggleCargo(idx) {
+    const body = document.getElementById('body_' + idx);
+    const toggle = document.getElementById('toggle_' + idx);
+    if (body.classList.contains('collapsed')) {
+        body.classList.remove('collapsed');
+        toggle.textContent = '▼';
+    } else {
+        body.classList.add('collapsed');
+        toggle.textContent = '▶';
+    }
+}
+
+function getCargoList() {
+    const list = [];
+    for (let i = 0; i < cargoCount; i++) {
+        const nameEl = document.getElementById('cname_' + i);
+        if (!nameEl) continue;
+        list.push({
+            name: nameEl.value,
+            w: parseInt(document.getElementById('cw_' + i).value) || 1,
+            d: parseInt(document.getElementById('cd_' + i).value) || 1,
+            h: parseInt(document.getElementById('ch_' + i).value) || 1,
+            color: COLOR_OPTIONS[parseInt(document.getElementById('ccolor_' + i).value)].value,
+            noTurn: document.getElementById('cnoturn_' + i).checked,
+            minQty: parseInt(document.getElementById('cminqty_' + i).value) || 0,
+        });
+    }
+    return list;
+}
+
+function getPallet() {
+    return {
+        W: parseInt(document.getElementById('pallet_w_input').value) || 1,
+        D: parseInt(document.getElementById('pallet_d_input').value) || 1,
+        H: parseInt(document.getElementById('pallet_h_input').value) || 1,
+    };
+}
+
+// === 積み付けロジック ===
+function canPlace(pallet, placed, x, y, z, w, d, h) {
+    if (x + w > pallet.W || y + d > pallet.D || z + h > pallet.H) return false;
+    for (const p of placed) {
+        const ox = x < p.x + p.w && x + w > p.x;
+        const oy = y < p.y + p.d && y + d > p.y;
+        const oz = z < p.z + p.h && z + h > p.z;
+        if (ox && oy && oz) return false;
+    }
+    return true;
+}
+
+function getOrientations(cargo) {
+    const {w, d, h} = cargo;
+    if (cargo.noTurn) {
+        const set = new Set();
+        set.add(w + ',' + d + ',' + h);
+        set.add(d + ',' + w + ',' + h);
+        return Array.from(set).map(s => s.split(',').map(Number));
+    } else {
+        const perms = new Set();
+        for (const a of [w, d, h])
+            for (const b of [w, d, h])
+                for (const c of [w, d, h])
+                    if ((a === w || a === d || a === h) && (b === w || b === d || b === h) && (c === w || c === d || c === h)) {
+                        const sorted = [a, b, c].join(',');
+                        // Generate all permutations properly
+                    }
+        // Proper permutation generation
+        const vals = [w, d, h];
+        const result = new Set();
+        for (let i = 0; i < 3; i++)
+            for (let j = 0; j < 3; j++)
+                for (let k = 0; k < 3; k++)
+                    if (i !== j && j !== k && i !== k)
+                        result.add(vals[i] + ',' + vals[j] + ',' + vals[k]);
+        return Array.from(result).map(s => s.split(',').map(Number));
+    }
+}
+
+function placeOne(pallet, placed, cargo) {
+    const orientations = getOrientations(cargo);
+    for (let z = 0; z < pallet.H; z++) {
+        for (let y = 0; y < pallet.D; y++) {
+            for (let x = 0; x < pallet.W; x++) {
+                for (const [ow, od, oh] of orientations) {
+                    if (canPlace(pallet, placed, x, y, z, ow, od, oh)) {
+                        placed.push({name: cargo.name, x, y, z, w: ow, d: od, h: oh, color: cargo.color});
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+function packCargo(pallet, cargoList) {
+    const placed = [];
+    const numTypes = cargoList.length;
+    if (numTypes === 0) return placed;
+
+    // フェーズ1: 最低必要個数を優先配置
+    const minShortage = {};
+    for (const cargo of cargoList) {
+        let placedCount = 0;
+        for (let q = 0; q < cargo.minQty; q++) {
+            if (placeOne(pallet, placed, cargo)) {
+                placedCount++;
+            } else {
+                break;
+            }
+        }
+        if (placedCount < cargo.minQty) {
+            minShortage[cargo.name] = cargo.minQty - placedCount;
+        }
+    }
+
+    // フェーズ2: 残りスペースを交互に埋める
+    let cargoIndex = 0;
+    let consecutiveFails = 0;
+    while (consecutiveFails < numTypes) {
+        const cargo = cargoList[cargoIndex % numTypes];
+        if (placeOne(pallet, placed, cargo)) {
+            consecutiveFails = 0;
+        } else {
+            consecutiveFails++;
+        }
+        cargoIndex++;
+    }
+
+    placed._minShortage = minShortage;
+    return placed;
+}
+
+// === 3D描画 ===
+function makeCuboid(x, y, z, w, d, h, color, name) {
+    const vx = [x, x+w, x+w, x, x, x+w, x+w, x];
+    const vy = [y, y, y+d, y+d, y, y, y+d, y+d];
+    const vz = [z, z, z, z, z+h, z+h, z+h, z+h];
+    const ii = [0,0,4,4,0,0,1,1,0,0,3,3];
+    const jj = [1,2,5,6,1,4,2,5,3,4,2,6];
+    const kk = [2,3,6,7,5,7,6,6,4,7,6,7];
+    return {
+        type: 'mesh3d', x: vx, y: vy, z: vz,
+        i: ii, j: jj, k: kk,
+        color: color, opacity: 0.6, flatshading: true,
+        name: name, hovertext: name, hoverinfo: 'text', showlegend: false,
+    };
+}
+
+function makeWireframe(x, y, z, w, d, h, color, width) {
+    const ex = [x,x+w,x+w,x,x,null,x,x+w,x+w,x,x,null,x,x,null,x+w,x+w,null,x+w,x+w,null,x,x];
+    const ey = [y,y,y+d,y+d,y,null,y,y,y+d,y+d,y,null,y,y,null,y,y,null,y+d,y+d,null,y+d,y+d];
+    const ez = [z,z,z,z,z,null,z+h,z+h,z+h,z+h,z+h,null,z,z+h,null,z,z+h,null,z,z+h,null,z,z+h];
+    return {
+        type: 'scatter3d', x: ex, y: ey, z: ez,
+        mode: 'lines', line: {color: color, width: width},
+        hoverinfo: 'skip', showlegend: false,
+    };
+}
+
+function drawPallet(pallet, placedList) {
+    const traces = [];
+    traces.push(makeWireframe(0,0,0, pallet.W, pallet.D, pallet.H, 'black', 3));
+
+    for (const item of placedList) {
+        traces.push(makeCuboid(item.x, item.y, item.z, item.w, item.d, item.h, item.color, item.name));
+        traces.push(makeWireframe(item.x, item.y, item.z, item.w, item.d, item.h, 'gray', 1));
+        traces.push({
+            type: 'scatter3d',
+            x: [item.x + item.w/2], y: [item.y + item.d/2], z: [item.z + item.h/2],
+            mode: 'text', text: [item.name],
+            textfont: {size: 10, color: 'black'},
+            hoverinfo: 'skip', showlegend: false,
+        });
+    }
+
+    const layout = {
+        title: 'パレット積み付けシミュレーター',
+        scene: {
+            xaxis: {title: '幅 W (cm)', range: [-1, pallet.W + 1]},
+            yaxis: {title: '奥行き D (cm)', range: [-1, pallet.D + 1]},
+            zaxis: {title: '高さ H (cm)', range: [-1, pallet.H + 1]},
+            aspectmode: 'data',
+        },
+        margin: {l: 0, r: 0, b: 0, t: 40},
+    };
+
+    Plotly.newPlot('plot3d', traces, layout, {responsive: true});
+}
+
+// === シミュレーション実行 ===
+function runSimulation() {
+    const pallet = getPallet();
+    const cargoList = getCargoList();
+    const placedList = packCargo(pallet, cargoList);
+
+    // 結果集計
+    const count = {};
+    for (const item of placedList) {
+        count[item.name] = (count[item.name] || 0) + 1;
+    }
+
+    let total = 0;
+    let resultsHTML = '';
+    for (const cargo of cargoList) {
+        const n = count[cargo.name] || 0;
+        total += n;
+        resultsHTML += `<div class="result-card"><div class="value">${n}個</div><div class="label">${cargo.name}</div></div>`;
+    }
+    resultsHTML += `<div class="result-card"><div class="value">${total}個</div><div class="label">合計</div></div>`;
+
+    const palletVol = pallet.W * pallet.D * pallet.H;
+    const usedVol = placedList.reduce((s, item) => s + item.w * item.d * item.h, 0);
+    const usage = palletVol > 0 ? (usedVol / palletVol * 100) : 0;
+    resultsHTML += `<div class="result-card"><div class="value">${usage.toFixed(1)}%</div><div class="label">使用率</div></div>`;
+
+    document.getElementById('results_grid').innerHTML = resultsHTML;
+
+    // 最低個数チェック
+    const shortage = placedList._minShortage || {};
+    const hasShortage = Object.keys(shortage).length > 0;
+
+    // ステータス
+    const statusBar = document.getElementById('status_bar');
+    if (hasShortage) {
+        let shortMsg = Object.entries(shortage).map(([name, n]) => `${name}: ${n}個不足`).join('、');
+        statusBar.className = 'status status-low';
+        statusBar.innerHTML = `<span style="color:#dc2626;">&#9888; 最低必要個数を満たせません（${shortMsg}）</span>`;
+    } else if (usage >= 90) {
+        statusBar.className = 'status status-full';
+        statusBar.textContent = 'ステータス: OK（満載）';
+    } else if (usage >= 50) {
+        statusBar.className = 'status status-ok';
+        statusBar.textContent = 'ステータス: OK（余裕あり）';
+    } else {
+        statusBar.className = 'status status-low';
+        statusBar.textContent = 'ステータス: OK（空きスペース多め）';
+    }
+
+    // 最低個数を設定している荷物の結果に達成状況を表示
+    for (const cargo of cargoList) {
+        if (cargo.minQty > 0) {
+            const n = count[cargo.name] || 0;
+            const met = n >= cargo.minQty;
+            const badge = met
+                ? `<div style="font-size:11px;color:#166534;margin-top:2px;">&#10003; 最低${cargo.minQty}個達成</div>`
+                : `<div style="font-size:11px;color:#dc2626;margin-top:2px;">&#9888; 最低${cargo.minQty}個未達</div>`;
+            // Find and append to matching result card
+            const cards = document.querySelectorAll('#results_grid .result-card');
+            for (const card of cards) {
+                if (card.querySelector('.label')?.textContent === cargo.name) {
+                    card.insertAdjacentHTML('beforeend', badge);
+                    break;
+                }
+            }
+        }
+    }
+
+    // 3D描画
+    drawPallet(pallet, placedList);
+
+    // 配置詳細テーブル
+    let tableHTML = '<table><thead><tr><th>荷物名</th><th>X座標</th><th>Y座標</th><th>Z座標</th><th>幅</th><th>奥行き</th><th>高さ</th></tr></thead><tbody>';
+    for (const item of placedList) {
+        tableHTML += `<tr><td>${item.name}</td><td>${item.x}</td><td>${item.y}</td><td>${item.z}</td><td>${item.w}</td><td>${item.d}</td><td>${item.h}</td></tr>`;
+    }
+    tableHTML += '</tbody></table>';
+    document.getElementById('detail_table').innerHTML = tableHTML;
+
+    document.getElementById('results_area').style.display = 'block';
+}
+
+// === 初期化 ===
+window.addEventListener('DOMContentLoaded', () => {
+    for (const def of DEFAULT_CARGOS) {
+        addCargo(def);
+    }
+});
+</script>
+
+</body>
+</html>
